@@ -1,3 +1,5 @@
+import { notifyCooper } from '../lib/notify-cooper.mjs';
+
 const PACKAGES = new Map([
   ['big-bundtch', { name: 'Big Bundtch', size: 2, quantity: 100 }],
   ['bigger-batch', { name: 'Bigger Batch', size: 2, quantity: 200 }],
@@ -93,22 +95,36 @@ async function databaseError(response, stage) {
     PGRST204: 'column_missing_from_schema_cache',
     PGRST205: 'table_missing_from_schema_cache',
     PGRST301: 'database_token_invalid',
-    PGRST302: 'database_authentication_required'
+    PGRST302: 'database_authentication_required',
+    PGRST303: 'database_token_claims_invalid'
   };
-  const reason = (code && reasons[code]) ||
-    (response.status === 401 || response.status === 403
-      ? 'database_authentication_failed'
-      : response.status === 404 ? 'database_endpoint_not_found'
-        : 'database_request_failed');
-  console.error(JSON.stringify({
-    event: 'catering_database_error',
-    stage,
-    httpStatus: response.status,
-    code,
-    reason
-  }));
-  const error = new Error(reason);
-  error.logged = true;
+  const message = typeof body?.message === 'string' ? body.message : '';
+  const columns = new Set([
+    'id', 'order_number', 'created_at', 'submission_id', 'customer_name',
+    'customer_email', 'customer_phone', 'event_date', 'event_location',
+    'package_id', 'package_name', 'cake_size', 'quantity', 'flavors', 'notes',
+    'category', 'status', 'notification_status', 'notification_first_attempted_at',
+    'notification_attempted_at', 'notification_attempt_id',
+    'notification_sent_at', 'notification_email_id'
+  ]);
+  const column = message.match(/column ["']([a-z_]+)["']/)?.[1] ||
+    message.match(/'([a-z_]+)' column/)?.[1];
+  const constraints = new Set([
+    'orders_pkey', 'orders_order_number_key', 'orders_submission_id_key',
+    'orders_flavors_check', 'orders_cake_size_check', 'orders_category_check',
+    'orders_quantity_check', 'orders_status_check'
+  ]);
+  const constraint = message.match(/constraint ["']([a-z_]+)["']/)?.[1];
+  const error = new Error('Supabase request failed.');
+  error.diagnostic = {
+    stage, httpStatus: response.status, code,
+    reason: reasons[code] ||
+      (/invalid api key/i.test(message) ? 'database_api_key_invalid' :
+        response.status === 401 ? 'database_authentication_failed' :
+          response.status === 403 ? 'database_access_denied' : 'database_request_failed'),
+    ...(columns.has(column) ? { column } : {}),
+    ...(constraints.has(constraint) ? { constraint } : {})
+  };
   return error;
 }
 
@@ -146,10 +162,9 @@ export default async function handler(request) {
   const projectUrl = process.env.SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!projectUrl || !secret) {
-    console.error(JSON.stringify({
-      event: 'catering_database_error',
-      stage: 'configuration',
-      reason: 'database_environment_missing'
+    console.error('Catering submission failed', JSON.stringify({
+      stage: 'configuration', reason: 'database_configuration_missing',
+      urlConfigured: Boolean(projectUrl), keyConfigured: Boolean(secret)
     }));
     return reply(503, {
       error: 'Order submission is not configured yet. Please try again later.'
@@ -178,9 +193,11 @@ export default async function handler(request) {
     ...(!secret.startsWith('sb_secret_') ? { Authorization: `Bearer ${secret}` } : {})
   };
 
+  let stage = 'build_insert_url';
   try {
     const insertUrl = new URL('/rest/v1/orders', projectUrl);
     insertUrl.searchParams.set('on_conflict', 'submission_id');
+    stage = 'insert_request';
     const response = await fetch(insertUrl, {
       method: 'POST',
       headers: {
@@ -190,42 +207,56 @@ export default async function handler(request) {
       body: JSON.stringify(row),
       signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) throw await databaseError(response, 'insert');
+    if (!response.ok) throw await databaseError(response, stage);
+    stage = 'insert_response';
     const rows = await response.json();
-    let saved = Array.isArray(rows) ? rows[0] : undefined;
+    let saved = rows[0];
 
     if (!saved) {
+      stage = 'retry_lookup';
       const lookupUrl = new URL('/rest/v1/orders', projectUrl);
       lookupUrl.searchParams.set('submission_id', `eq.${submissionId}`);
       lookupUrl.searchParams.set('select', '*');
       const lookup = await fetch(lookupUrl, {
         headers, signal: AbortSignal.timeout(10000)
       });
-      if (!lookup.ok) throw await databaseError(lookup, 'lookup');
+      if (!lookup.ok) throw await databaseError(lookup, stage);
+      stage = 'lookup_response';
       [saved] = await lookup.json();
-      if (!saved) throw new Error('order_not_found_after_insert');
+      if (!saved) throw new Error('Order not found.');
       if (!sameOrder(saved, row)) {
         return reply(409, {
           error: 'This submission ID already belongs to a different order.'
         });
       }
     }
+    stage = 'verify_order';
     if (!saved.order_number || typeof saved.status !== 'string') {
-      throw new Error('invalid_database_response');
+      throw new Error('Invalid database response.');
     }
-    return reply(200, {
-      orderNumber: saved.order_number, status: saved.status
-    });
-  } catch (error) {
-    if (!error?.logged) {
-      console.error(JSON.stringify({
-        event: 'catering_database_error',
-        stage: 'request',
-        reason: error?.name === 'TimeoutError' ? 'database_timeout'
-          : /^[a-z_]+$/.test(error?.message || '') ? error.message
-            : 'database_unreachable'
+    // Email is attempted only after the database has confirmed the saved order.
+    // An email failure must never report the already-saved order as unsaved.
+    let notification = { status: 'failed' };
+    try {
+      notification = await notifyCooper(saved, { projectUrl, headers });
+    } catch {
+      console.error('Catering notification failed', JSON.stringify({
+        reason: 'notification_unexpected_error'
       }));
     }
+    return reply(200, {
+      orderNumber: saved.order_number, status: saved.status,
+      notificationStatus: notification.status
+    });
+  } catch (error) {
+    console.error('Catering submission failed', JSON.stringify(error.diagnostic || {
+      stage,
+      reason: error.name === 'TimeoutError' ? 'database_request_timeout' :
+        stage === 'build_insert_url' ? 'database_url_invalid' :
+          error instanceof SyntaxError ? 'database_response_not_json' :
+            error instanceof TypeError ? 'database_connection_failed' :
+              'database_response_invalid'
+    }));
     return reply(503, {
       error: 'We could not confirm your submission. Please retry without changing the order.'
     });
