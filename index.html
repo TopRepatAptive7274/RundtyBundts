@@ -422,7 +422,7 @@ async function submitCateringOrder(){
   const response=await fetch('/.netlify/functions/submit-catering',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({submissionId:cateringSubmission.id,order}),
-   signal:AbortSignal.timeout(15000)
+   signal:AbortSignal.timeout(45000)
   });
   const result=await response.json();
   if(!response.ok)throw new Error(result.error||'Unable to submit your catering order.');
@@ -431,7 +431,12 @@ async function submitCateringOrder(){
   document.getElementById('result-title').textContent=`Catering order #${result.orderNumber}`;
   document.querySelector('#inquiry-result .preview-note').textContent=`Your order has been received. Status: ${result.status}. No payment has been taken.`;
   document.getElementById('booking-preview-note').textContent='Your catering order has been received for review. No date is reserved or payment taken at this step.';
-  message.textContent=`Order #${result.orderNumber} saved successfully.`;
+  const notification=result.notificationStatus==='sent'
+   ?'Cooper’s email notification has been queued.'
+   :result.notificationStatus==='pending'
+    ?'Cooper’s email notification is pending. Your order is saved.'
+    :'The email notification needs attention, but your order is saved. Please do not place another order.';
+  message.textContent=`Order #${result.orderNumber} saved successfully. ${notification}`;
  }catch(error){
   if(JSON.stringify(demoCustomerFromForm())!==payload)return;
   message.textContent=error.name==='TimeoutError'
