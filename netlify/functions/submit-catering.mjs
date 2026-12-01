@@ -73,108 +73,24 @@ function sameOrder(saved, row) {
       saved.flavors[index]?.quantity === group.quantity);
 }
 
-export default async function handler(request) {
-  if (request.method !== 'POST') {
-    return reply(405, { error: 'Only POST requests are accepted.' });
-  }
-  const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) {
-    return reply(403, { error: 'Submission origin is not allowed.' });
-  }
-  if (!request.headers.get('content-type')?.includes('application/json')) {
-    return reply(415, { error: 'Send the order as JSON.' });
-  }
-
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).length > 65536) {
-    return reply(413, { error: 'The order is too large.' });
-  }
+async function databaseError(response, stage) {
   let body;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    return reply(400, { error: 'The order could not be read.' });
-  }
-  const { submissionId, order } = body || {};
-  if (typeof submissionId !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId) ||
-      !validateOrder(order)) {
-    return reply(400, {
-      error: 'Please check your contact details, date, package, and flavors.'
-    });
-  }
-
-  const projectUrl = process.env.SUPABASE_URL;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-  if (!projectUrl || !secret) {
-    return reply(503, {
-      error: 'Order submission is not configured yet. Please try again later.'
-    });
-  }
-  const row = {
-    submission_id: submissionId,
-    customer_name: order.name.trim(),
-    customer_email: order.email.trim(),
-    event_date: order.date,
-    event_location: order.location.trim(),
-    package_id: order.packageId,
-    package_name: PACKAGES.get(order.packageId).name,
-    cake_size: Number(order.size),
-    quantity: order.quantity,
-    flavors: order.groups.map(({ flavor, quantity }) => ({ flavor, quantity })),
-    notes: (order.notes || '').trim(),
-    category: 'catering',
-    status: 'Awaiting Approval'
-  };
-  const headers = {
-    apikey: secret,
-    'Content-Type': 'application/json',
-    // Modern secret keys are exchanged by Supabase's gateway.
-    // Legacy service_role JWTs also need a bearer authorization header.
-    ...(!secret.startsWith('sb_secret_') ? { Authorization: `Bearer ${secret}` } : {})
-  };
-
-  try {
-    const insertUrl = new URL('/rest/v1/orders', projectUrl);
-    insertUrl.searchParams.set('on_conflict', 'submission_id');
-    const response = await fetch(insertUrl, {
-      method: 'POST',
-      headers: {
-        ...headers,
-        Prefer: 'resolution=ignore-duplicates,return=representation'
-      },
-      body: JSON.stringify(row),
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!response.ok) throw new Error('Database insert failed.');
-    const rows = await response.json();
-    let saved = rows[0];
-
-    if (!saved) {
-      const lookupUrl = new URL('/rest/v1/orders', projectUrl);
-      lookupUrl.searchParams.set('submission_id', `eq.${submissionId}`);
-      lookupUrl.searchParams.set('select', '*');
-      const lookup = await fetch(lookupUrl, {
-        headers, signal: AbortSignal.timeout(10000)
-      });
-      if (!lookup.ok) throw new Error('Order lookup failed.');
-      [saved] = await lookup.json();
-      if (!saved) throw new Error('Order not found.');
-      if (!sameOrder(saved, row)) {
-        return reply(409, {
-          error: 'This submission ID already belongs to a different order.'
-        });
-      }
-    }
-    if (!saved.order_number || typeof saved.status !== 'string') {
-      throw new Error('Invalid database response.');
-    }
-    return reply(200, {
-      orderNumber: saved.order_number, status: saved.status
-    });
-  } catch {
-    return reply(503, {
-      error: 'We could not confirm your submission. Please retry without changing the order.'
-    });
-  }
-}
+  try { body = await response.json(); } catch { body = {}; }
+  // Never log raw database messages, details, hints, headers, URLs or orders.
+  // PostgreSQL details can contain the entire rejected customer record.
+  const code = typeof body?.code === 'string' &&
+    /^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(body.code) ? body.code : null;
+  const reasons = {
+    '42501': 'database_permission_denied',
+    '42P01': 'orders_table_missing',
+    '42703': 'database_column_missing',
+    '42P10': 'submission_id_unique_index_missing',
+    '23502': 'required_database_column_missing_value',
+    '23503': 'database_foreign_key_failed',
+    '23505': 'database_unique_constraint_failed',
+    '23514': 'database_check_constraint_failed',
+    '22P02': 'invalid_database_value',
+    PGRST204: 'column_missing_from_schema_cache',
+    PGRST205: 'table_missing_from_schema_cache',
+    PGRST301: 'database_token_invalid',
+    PGRST302: 'database_authentication_required',
