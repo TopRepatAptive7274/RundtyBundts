@@ -93,4 +93,141 @@ async function databaseError(response, stage) {
     PGRST204: 'column_missing_from_schema_cache',
     PGRST205: 'table_missing_from_schema_cache',
     PGRST301: 'database_token_invalid',
-    PGRST302: 'database_authentication_required',
+    PGRST302: 'database_authentication_required'
+  };
+  const reason = (code && reasons[code]) ||
+    (response.status === 401 || response.status === 403
+      ? 'database_authentication_failed'
+      : response.status === 404 ? 'database_endpoint_not_found'
+        : 'database_request_failed');
+  console.error(JSON.stringify({
+    event: 'catering_database_error',
+    stage,
+    httpStatus: response.status,
+    code,
+    reason
+  }));
+  const error = new Error(reason);
+  error.logged = true;
+  return error;
+}
+
+export default async function handler(request) {
+  if (request.method !== 'POST') {
+    return reply(405, { error: 'Only POST requests are accepted.' });
+  }
+  const origin = request.headers.get('origin');
+  if (origin && origin !== new URL(request.url).origin) {
+    return reply(403, { error: 'Submission origin is not allowed.' });
+  }
+  if (!request.headers.get('content-type')?.includes('application/json')) {
+    return reply(415, { error: 'Send the order as JSON.' });
+  }
+
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 65536) {
+    return reply(413, { error: 'The order is too large.' });
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return reply(400, { error: 'The order could not be read.' });
+  }
+  const { submissionId, order } = body || {};
+  if (typeof submissionId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(submissionId) ||
+      !validateOrder(order)) {
+    return reply(400, {
+      error: 'Please check your contact details, date, package, and flavors.'
+    });
+  }
+
+  const projectUrl = process.env.SUPABASE_URL;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!projectUrl || !secret) {
+    console.error(JSON.stringify({
+      event: 'catering_database_error',
+      stage: 'configuration',
+      reason: 'database_environment_missing'
+    }));
+    return reply(503, {
+      error: 'Order submission is not configured yet. Please try again later.'
+    });
+  }
+  const row = {
+    submission_id: submissionId,
+    customer_name: order.name.trim(),
+    customer_email: order.email.trim(),
+    event_date: order.date,
+    event_location: order.location.trim(),
+    package_id: order.packageId,
+    package_name: PACKAGES.get(order.packageId).name,
+    cake_size: Number(order.size),
+    quantity: order.quantity,
+    flavors: order.groups.map(({ flavor, quantity }) => ({ flavor, quantity })),
+    notes: (order.notes || '').trim(),
+    category: 'catering',
+    status: 'Awaiting Approval'
+  };
+  const headers = {
+    apikey: secret,
+    'Content-Type': 'application/json',
+    // Modern secret keys are exchanged by Supabase's gateway.
+    // Legacy service_role JWTs also need a bearer authorization header.
+    ...(!secret.startsWith('sb_secret_') ? { Authorization: `Bearer ${secret}` } : {})
+  };
+
+  try {
+    const insertUrl = new URL('/rest/v1/orders', projectUrl);
+    insertUrl.searchParams.set('on_conflict', 'submission_id');
+    const response = await fetch(insertUrl, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        Prefer: 'resolution=ignore-duplicates,return=representation'
+      },
+      body: JSON.stringify(row),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw await databaseError(response, 'insert');
+    const rows = await response.json();
+    let saved = Array.isArray(rows) ? rows[0] : undefined;
+
+    if (!saved) {
+      const lookupUrl = new URL('/rest/v1/orders', projectUrl);
+      lookupUrl.searchParams.set('submission_id', `eq.${submissionId}`);
+      lookupUrl.searchParams.set('select', '*');
+      const lookup = await fetch(lookupUrl, {
+        headers, signal: AbortSignal.timeout(10000)
+      });
+      if (!lookup.ok) throw await databaseError(lookup, 'lookup');
+      [saved] = await lookup.json();
+      if (!saved) throw new Error('order_not_found_after_insert');
+      if (!sameOrder(saved, row)) {
+        return reply(409, {
+          error: 'This submission ID already belongs to a different order.'
+        });
+      }
+    }
+    if (!saved.order_number || typeof saved.status !== 'string') {
+      throw new Error('invalid_database_response');
+    }
+    return reply(200, {
+      orderNumber: saved.order_number, status: saved.status
+    });
+  } catch (error) {
+    if (!error?.logged) {
+      console.error(JSON.stringify({
+        event: 'catering_database_error',
+        stage: 'request',
+        reason: error?.name === 'TimeoutError' ? 'database_timeout'
+          : /^[a-z_]+$/.test(error?.message || '') ? error.message
+            : 'database_unreachable'
+      }));
+    }
+    return reply(503, {
+      error: 'We could not confirm your submission. Please retry without changing the order.'
+    });
+  }
+}
