@@ -24,9 +24,9 @@
       <h2>Customer notes</h2>
       <p id="customer-notes" class="customer-notes"></p>
       <form id="approval-form">
-        <label for="quote">Final catering quote — USD</label>
+        <label for="quote">Final catering quote before sales tax — USD</label>
         <input id="quote" name="quote" type="text" inputmode="decimal" maxlength="16" placeholder="250.00" required aria-describedby="quote-note">
-        <p id="quote-note" class="muted">Enter the full order amount using up to two decimal places, without commas. Approval records your decision; it does not charge the customer or send a Stripe invoice.</p>
+        <p id="quote-note" class="muted">Minis are $2.69 each; regulars are $6.99 each. Confirm or edit the cake subtotal, using up to two decimal places without commas. Sales tax is additional. Approval emails the customer payment options; it does not charge them.</p>
         <button id="confirm-approval" type="submit">Confirm approval</button>
         <button id="reject-order" class="reject-button" type="button">Reject order</button>
         <p class="muted">Reject only if the cakes cannot be ready for the customer’s event. No quote is needed to reject.</p>
@@ -37,7 +37,7 @@
     <section id="approval-receipt" hidden aria-labelledby="receipt-heading">
       <h2 id="receipt-heading">Order approved</h2>
       <p id="receipt-details"></p>
-      <p id="receipt-note">No payment has been taken. Stripe invoicing will be connected separately.</p>
+      <p id="receipt-note">No payment has been taken. The customer will choose full payment or a deposit through their private payment link.</p>
     </section>
   </main>
 </body>
