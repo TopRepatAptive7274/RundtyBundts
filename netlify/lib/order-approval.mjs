@@ -17,7 +17,8 @@ export function approvalConfiguration() {
     throw new Error('approval_secret_missing_or_too_short');
   }
   let site;
-  try { site = new URL(process.env.SITE_URL); } catch {
+  // SITE_URL overrides Netlify's built-in production URL when set.
+  try { site = new URL(process.env.SITE_URL || process.env.URL); } catch {
     throw new Error('approval_site_url_invalid');
   }
   if (site.protocol !== 'https:' || site.username || site.password) {

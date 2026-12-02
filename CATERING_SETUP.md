@@ -27,9 +27,6 @@ function has no third-party package dependencies. Use Node.js 22 or newer.
 Redeploy after setting the variables. Opening downloaded HTML or hosting on
 GitHub Pages cannot run the function.
 Verification
-Run backend checks with:
-node --test tests/submit-catering.test.mjs
-These checks simulate Supabase; they do not write to a live database.
 For live verification, submit a real catering selection on the deployed site,
 confirm the returned order number in Supabase, and retry unchanged details to
 confirm that only one row exists. Editing and resubmitting different details
@@ -91,23 +88,25 @@ review in Supabase and Resend before any resend, because Resend's idempotency
 window is limited to 24 hours. This avoids promising permanent exactly-once email
 delivery. Refreshing and placing a new order is not an email retry.
 
-Run all backend checks with:
-node --test tests/*.test.mjs
 Private approval links (no password sign-in)
 Run supabase/migrations/20261201020000_order_approval.sql in Supabase SQL Editor.
-The previous two migrations must already be applied. This adds approval/audit
+The previous two migrations must already be applied. If the orders table has a
+status check constraint, the migration extends it to also allow Approved. This adds approval/audit
 columns and two database functions. Their execution is restricted to
 service_role; anonymous and authenticated public clients cannot call them.
 RLS remains enabled.
 
 Add these Netlify production Functions variables:
-- SITE_URL: https://rundtybundts.netlify.app (or the actual HTTPS address where
-  you deploy the site). Use your configured website address, not a customer input.
+- SITE_URL (optional): the HTTPS address of the site, for example
+  https://rundtybundts.netlify.app. When it is not set, Netlify's built-in
+  production URL is used. Use your configured website address, not a customer input.
 - ORDER_APPROVAL_SECRET: a separate cryptographically random secret of at least
   32 characters. Do not reuse Supabase or Resend keys. Generate it with a password
   manager or run this on your own trusted computer and store the output directly
   in Netlify; do not put it in Git or chat:
   node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+If ORDER_APPROVAL_SECRET is missing, Cooper's email is held as pending (the
+order is still saved) so that an email is never sent without its approval link.
 Keep the secret stable across deploys so retried notifications use the same
 approval link and email payload. Existing issued links are checked against their
 stored hashes and expiry; changing the signing secret alone does not revoke them.
