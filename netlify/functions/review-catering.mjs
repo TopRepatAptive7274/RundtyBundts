@@ -1,4 +1,6 @@
 import { hashApprovalToken, parseQuoteCents } from '../lib/order-approval.mjs';
+import { CAKE_PRICES_CENTS } from '../lib/order-catalog.mjs';
+import { notifyPaymentReady } from '../lib/payment-notifications.mjs';
 
 function reply(status, body) {
   return Response.json(body, {
@@ -81,7 +83,8 @@ export default async function handler(request) {
           eventDate: result.event_date, eventLocation: result.event_location,
           packageName: result.package_name, cakeSize: result.cake_size,
           quantity: result.quantity, flavors: result.flavors, notes: result.notes,
-          expiresAt: result.approval_expires_at
+          expiresAt: result.approval_expires_at,
+          suggestedQuoteCents: CAKE_PRICES_CENTS.catering[String(result.cake_size)] * result.quantity
         }
       });
     }
@@ -91,10 +94,12 @@ export default async function handler(request) {
         alreadyRejected: result.already_rejected === true
       });
     }
+    const paymentNotice = await notifyPaymentReady(orderId, { queue: true });
     return reply(200, {
       orderNumber: result.order_number, status: result.status,
       approvedTotalCents: result.approved_total_cents,
-      alreadyApproved: result.already_approved === true
+      alreadyApproved: result.already_approved === true,
+      paymentNoticeStatus: paymentNotice.status
     });
   } catch (error) {
     console.error('Catering review failed', JSON.stringify({
