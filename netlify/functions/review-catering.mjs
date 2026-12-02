@@ -29,7 +29,7 @@ export default async function handler(request) {
   if (typeof orderId !== 'string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId) ||
       typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token) ||
-      !['preview', 'approve'].includes(action)) {
+      !['preview', 'approve', 'reject'].includes(action)) {
     return reply(400, { error: 'This approval link is invalid. Reopen the link from your email.' });
   }
   const cents = action === 'approve' ? parseQuoteCents(quote) : null;
@@ -42,7 +42,11 @@ export default async function handler(request) {
     return reply(503, { error: 'Order review is not configured yet. Please try again later.' });
   }
   try {
-    const rpc = action === 'preview' ? 'get_catering_order_for_review' : 'approve_catering_order';
+    const rpc = {
+      preview: 'get_catering_order_for_review',
+      approve: 'approve_catering_order',
+      reject: 'reject_catering_order'
+    }[action];
     const response = await fetch(new URL(`/rest/v1/rpc/${rpc}`, projectUrl), {
       method: 'POST',
       headers: {
@@ -67,7 +71,7 @@ export default async function handler(request) {
       return reply(410, { error: 'This link is invalid, expired, or already used. Contact the bakery to review this order.' });
     }
     if (result.outcome === 'already_reviewed') {
-      return reply(409, { error: 'This order has already been reviewed. Its approved quote has not been changed.' });
+      return reply(409, { error: 'This order has already been reviewed. Its decision has not been changed.' });
     }
     if (action === 'preview') {
       return reply(200, {
@@ -81,6 +85,12 @@ export default async function handler(request) {
         }
       });
     }
+    if (action === 'reject') {
+      return reply(200, {
+        orderNumber: result.order_number, status: result.status,
+        alreadyRejected: result.already_rejected === true
+      });
+    }
     return reply(200, {
       orderNumber: result.order_number, status: result.status,
       approvedTotalCents: result.approved_total_cents,
@@ -90,6 +100,10 @@ export default async function handler(request) {
     console.error('Catering review failed', JSON.stringify({
       stage: action, reason: error.name === 'TimeoutError' ? 'approval_request_timeout' : 'approval_request_failed'
     }));
-    return reply(503, { error: 'Confirmation is unavailable. Your request may have succeeded; retry with the same quote to check.' });
+    return reply(503, {
+      error: action === 'reject'
+        ? 'Confirmation is unavailable. Your rejection may have succeeded; retry rejection to check.'
+        : 'Confirmation is unavailable. Your request may have succeeded; retry with the same quote to check.'
+    });
   }
 }
