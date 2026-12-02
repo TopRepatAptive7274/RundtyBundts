@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Catering payment | Runty Bundts</title>
+  <link rel="stylesheet" href="/assets/order-approval.css">
+  <script src="/assets/customer-payments.js" defer></script>
+</head>
+<body><main>
+  <p class="eyebrow">Runty Bundts · Private payment options</p>
+  <h1 id="payment-heading">Your catering payment</h1>
+  <p id="payment-message" role="status" aria-live="polite">Checking your payment link…</p>
+  <section id="payment-summary" hidden>
+    <dl id="payment-details"></dl>
+    <p class="note">Sales tax is additional and calculated using your billing address. Stripe processing costs are included in cake prices; no separate processing fee is added.</p>
+    <button id="continue-payment" type="button" hidden>Continue existing Stripe invoice</button>
+    <form id="customer-payment-form">
+      <fieldset><legend>Choose how to pay</legend>
+        <label id="full-option" class="payment-choice"><input type="radio" name="choice" value="full" checked> <span id="full-label">Pay in full</span></label>
+        <label id="deposit-option" class="payment-choice"><input type="radio" name="choice" value="deposit"> <span id="deposit-label">Pay 50% deposit</span></label>
+        <label id="balance-option" class="payment-choice" hidden><input type="radio" name="choice" value="balance"> Pay remaining balance</label>
+      </fieldset>
+      <h2>Billing address for sales tax</h2>
+      <label for="billing-line1">Street address</label><input id="billing-line1" name="line1" autocomplete="billing address-line1" maxlength="200" required>
+      <label for="billing-city">City</label><input id="billing-city" name="city" autocomplete="billing address-level2" maxlength="100" required>
+      <label for="billing-state">State / province</label><input id="billing-state" name="state" autocomplete="billing address-level1" maxlength="100" required>
+      <label for="billing-postal">Postal code</label><input id="billing-postal" name="postal_code" autocomplete="billing postal-code" maxlength="20" required>
+      <label for="billing-country">Country</label><select id="billing-country" name="country" autocomplete="billing country" required></select>
+      <p class="muted">Stripe emails your selected invoice before opening its secure payment page. Your billing address is used for the invoice and sales tax calculation.</p>
+      <button id="open-invoice" type="submit">Continue to Stripe invoice</button>
+    </form>
+  </section>
+</main></body></html>
