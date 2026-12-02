@@ -1,0 +1,8 @@
+{
+  "name": "runty-bundts",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "build": "node scripts/build-static.mjs", "test": "node --test tests/*.test.mjs" },
+  "dependencies": { "stripe": "23.2.0" }
+}
