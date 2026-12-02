@@ -18,6 +18,8 @@ label{display:block;font-weight:600;margin-bottom:8px}
 input{display:block;width:100%;font:inherit;border:1px solid #aaa;border-radius:6px;padding:14px}
 button{display:block;width:100%;min-height:52px;background:var(--ink);color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;padding:14px 20px;cursor:pointer}
 button:disabled{opacity:.6;cursor:wait}
+.reject-button{margin-top:12px;background:#fff;color:#a31919;border:1px solid #a31919}
+.reject-button:hover:not(:disabled){background:#fff2f2}
 button:focus-visible,input:focus-visible{outline:3px solid #1752b8;outline-offset:4px}
 #page-message{white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none!important}
