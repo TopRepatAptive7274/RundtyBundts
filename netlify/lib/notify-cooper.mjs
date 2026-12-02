@@ -182,7 +182,3 @@ export async function notifyCooper(order, database) {
     return { status: stage === 'record_email_acceptance' ? 'pending' : 'failed' };
   }
 }
-    }
-    return { status: stage === 'record_email_acceptance' ? 'pending' : 'failed' };
-  }
-}
