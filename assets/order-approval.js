@@ -13,6 +13,7 @@
   const form = document.getElementById('approval-form');
   const quote = document.getElementById('quote');
   const button = document.getElementById('confirm-approval');
+  const rejectButton = document.getElementById('reject-order');
 
   async function requestReview(action, extra = {}) {
     const response = await fetch('/.netlify/functions/review-catering', {
@@ -60,19 +61,19 @@
     document.getElementById('customer-notes').textContent = order.notes || 'No additional notes.';
     document.getElementById('link-expiry').textContent =
       `This link expires ${new Date(order.expiresAt).toLocaleString()}. Reopen the email link if you refresh this page.`;
-    message.textContent = 'Review the details and enter the final quote before confirming.';
+    message.textContent = 'Enter a quote to approve, or reject if the cakes cannot be ready for the event.';
     review.hidden = false;
   }
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (button.disabled) return;
+    if (button.disabled || rejectButton.disabled) return;
     const value = quote.value.trim();
     if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) {
       message.textContent = 'Enter the quote as dollars and cents, for example 250.00, without commas.';
       quote.focus(); return;
     }
-    button.disabled = true; quote.readOnly = true;
+    button.disabled = true; rejectButton.disabled = true; quote.readOnly = true;
     button.textContent = 'Recording approval…';
     message.textContent = 'Recording your decision…';
     try {
@@ -92,8 +93,36 @@
         : error.message;
       if ([409, 410].includes(error.status)) review.hidden = true;
     } finally {
-      button.disabled = false; quote.readOnly = false;
+      button.disabled = false; rejectButton.disabled = false; quote.readOnly = false;
       button.textContent = 'Confirm approval';
+    }
+  });
+
+  rejectButton.addEventListener('click', async () => {
+    if (button.disabled || rejectButton.disabled) return;
+    if (!window.confirm('Reject this order because the cakes cannot be ready for the event?')) return;
+    button.disabled = true; rejectButton.disabled = true; quote.readOnly = true;
+    rejectButton.textContent = 'Recording rejection…';
+    message.textContent = 'Recording your decision…';
+    try {
+      const result = await requestReview('reject');
+      review.hidden = true;
+      document.getElementById('approval-receipt').hidden = false;
+      document.getElementById('receipt-heading').textContent = 'Order rejected';
+      document.getElementById('receipt-details').textContent =
+        `Order #${result.orderNumber} has been rejected.`;
+      document.getElementById('receipt-note').textContent = 'No customer email or invoice has been sent.';
+      message.textContent = result.alreadyRejected
+        ? 'This rejection was already recorded. Nothing has been changed.'
+        : 'Your rejection has been saved.';
+    } catch (error) {
+      message.textContent = error.name === 'TimeoutError' || error instanceof TypeError
+        ? 'Confirmation could not be received. Retry rejection to check the recorded decision.'
+        : error.message;
+      if ([409, 410].includes(error.status)) review.hidden = true;
+    } finally {
+      button.disabled = false; rejectButton.disabled = false; quote.readOnly = false;
+      rejectButton.textContent = 'Reject order';
     }
   });
 
