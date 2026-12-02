@@ -34,13 +34,28 @@ function emailText(order, approvalUrl) {
     `Notes: ${order.notes || 'No additional notes.'}`,
     '',
     'This order is saved in Supabase and needs review.',
+    'No date has been reserved and no payment has been taken.',
+    'Reply to this email to contact the customer.',
     '',
-    'Review and approve this order (private link, expires in 48 hours — do not forward):',
+    'Review and approve this order:',
     approvalUrl,
     '',
-    'No date has been reserved and no payment has been taken.',
-    'Reply to this email to contact the customer.'
+    'This private link expires in 48 hours. Anyone with the link can approve; do not forward it.',
+    'Opening the link does not approve the order. Confirm the quote on the review page.'
   ].join('\n');
+}
+
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
+function emailHtml(text, approvalUrl) {
+  return `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111">
+    <pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>
+    <p><a href="${escapeHtml(approvalUrl)}" style="display:inline-block;padding:16px 24px;background:#111;color:#fff;text-decoration:none;border-radius:6px">Approve order</a></p>
+  </div>`;
 }
 
 export async function notifyCooper(order, database) {
@@ -67,21 +82,6 @@ export async function notifyCooper(order, database) {
       now - Date.parse(firstAttempt) >= RETRY_WINDOW_MS)) {
     logFailure('notification_manual_review_required');
     return { status: 'failed' };
-  }
-
-  // The approval link is created once per order and is stable afterwards, so
-  // retried notifications send the same payload under the same idempotency key.
-  let approvalUrl;
-  try {
-    approvalUrl = await ensureApprovalLink(order, database);
-  } catch (error) {
-    const known = /^approval_[a-z_]+$/.test(error?.message) ? error.message : null;
-    logFailure(known || (error?.name === 'TimeoutError'
-      ? 'approval_link_timeout' : 'approval_link_failed'));
-    return {
-      status: known === 'approval_secret_missing_or_too_short' ||
-        known === 'approval_site_url_invalid' ? 'pending' : 'failed'
-    };
   }
 
   const attemptId = randomUUID();
@@ -125,6 +125,9 @@ export async function notifyCooper(order, database) {
     });
     if (!claimed.length) return { status: 'pending' };
 
+    stage = 'prepare_approval_link';
+    const approvalUrl = await ensureApprovalLink(claimed[0], database);
+    const text = emailText(order, approvalUrl);
     stage = 'send_email';
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -136,7 +139,7 @@ export async function notifyCooper(order, database) {
       body: JSON.stringify({
         from, to: [to], reply_to: order.customer_email,
         subject: `New catering order #${order.order_number} — Runty Bundts`,
-        text: emailText(order, approvalUrl)
+        text, html: emailHtml(text, approvalUrl)
       }),
       signal: AbortSignal.timeout(8000)
     });
@@ -158,9 +161,15 @@ export async function notifyCooper(order, database) {
     });
     return { status: updated.length ? 'sent' : 'pending' };
   } catch (error) {
-    logFailure(error.name === 'TimeoutError' ? 'notification_timeout' :
+    const approvalFailures = new Set([
+      'approval_secret_missing_or_too_short', 'approval_site_url_invalid',
+      'approval_link_database_update_failed', 'approval_link_database_response_invalid',
+      'approval_link_unavailable', 'approval_link_secret_changed'
+    ]);
+    logFailure(approvalFailures.has(error.message) ? error.message :
+      error.name === 'TimeoutError' ? 'notification_timeout' :
       'notification_attempt_failed', { stage });
-    if (stage === 'send_email') {
+    if (stage === 'send_email' || stage === 'prepare_approval_link') {
       // A timeout can occur after Resend accepted the email. An unchanged retry
       // uses the same idempotency key and payload within the retry window.
       try {
@@ -169,6 +178,10 @@ export async function notifyCooper(order, database) {
       } catch {
         // Preserve the order even if recording the email outcome also fails.
       }
+    }
+    return { status: stage === 'record_email_acceptance' ? 'pending' : 'failed' };
+  }
+}
     }
     return { status: stage === 'record_email_acceptance' ? 'pending' : 'failed' };
   }
