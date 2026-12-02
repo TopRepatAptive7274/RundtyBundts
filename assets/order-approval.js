@@ -20,7 +20,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId, token, action, ...extra }),
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(45000)
     });
     let result;
     try { result = await response.json(); } catch {
@@ -61,7 +61,8 @@
     document.getElementById('customer-notes').textContent = order.notes || 'No additional notes.';
     document.getElementById('link-expiry').textContent =
       `This link expires ${new Date(order.expiresAt).toLocaleString()}. Reopen the email link if you refresh this page.`;
-    message.textContent = 'Enter a quote to approve, or reject if the cakes cannot be ready for the event.';
+    if(Number.isSafeInteger(order.suggestedQuoteCents))quote.value=(order.suggestedQuoteCents/100).toFixed(2);
+    message.textContent = 'Check the calculated cake subtotal before sales tax. You may edit the final quote, or reject if the cakes cannot be ready.';
     review.hidden = false;
   }
 
@@ -84,6 +85,9 @@
       document.getElementById('approval-receipt').hidden = false;
       document.getElementById('receipt-details').textContent =
         `Order #${result.orderNumber} is approved for ${total}.`;
+      document.getElementById('receipt-note').textContent = result.paymentNoticeStatus==='sent'
+        ?'The customer’s payment-options email has been queued. Approving an order does not charge the customer.'
+        :'The approval is saved. The customer’s payment-options email is pending or needs attention. Approving an order does not charge the customer.';
       message.textContent = result.alreadyApproved
         ? 'This approval was already recorded. Nothing has been changed.'
         : 'Your approval has been saved.';
