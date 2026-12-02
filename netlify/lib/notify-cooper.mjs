@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ensureApprovalLink } from './order-approval.mjs';
 
 // Resend retains idempotency keys for 24 hours. Leave a safety margin and
 // require manual review after 23 hours if acceptance is still uncertain.
@@ -10,7 +11,7 @@ function logFailure(reason, extra = {}) {
   console.error('Catering notification failed', JSON.stringify({ reason, ...extra }));
 }
 
-function emailText(order) {
+function emailText(order, approvalUrl) {
   const flavors = new Map();
   for (const group of order.flavors) {
     flavors.set(group.flavor, (flavors.get(group.flavor) || 0) + group.quantity);
@@ -33,6 +34,10 @@ function emailText(order) {
     `Notes: ${order.notes || 'No additional notes.'}`,
     '',
     'This order is saved in Supabase and needs review.',
+    '',
+    'Review and approve this order (private link, expires in 48 hours — do not forward):',
+    approvalUrl,
+    '',
     'No date has been reserved and no payment has been taken.',
     'Reply to this email to contact the customer.'
   ].join('\n');
@@ -62,6 +67,21 @@ export async function notifyCooper(order, database) {
       now - Date.parse(firstAttempt) >= RETRY_WINDOW_MS)) {
     logFailure('notification_manual_review_required');
     return { status: 'failed' };
+  }
+
+  // The approval link is created once per order and is stable afterwards, so
+  // retried notifications send the same payload under the same idempotency key.
+  let approvalUrl;
+  try {
+    approvalUrl = await ensureApprovalLink(order, database);
+  } catch (error) {
+    const known = /^approval_[a-z_]+$/.test(error?.message) ? error.message : null;
+    logFailure(known || (error?.name === 'TimeoutError'
+      ? 'approval_link_timeout' : 'approval_link_failed'));
+    return {
+      status: known === 'approval_secret_missing_or_too_short' ||
+        known === 'approval_site_url_invalid' ? 'pending' : 'failed'
+    };
   }
 
   const attemptId = randomUUID();
@@ -116,7 +136,7 @@ export async function notifyCooper(order, database) {
       body: JSON.stringify({
         from, to: [to], reply_to: order.customer_email,
         subject: `New catering order #${order.order_number} — Runty Bundts`,
-        text: emailText(order)
+        text: emailText(order, approvalUrl)
       }),
       signal: AbortSignal.timeout(8000)
     });
