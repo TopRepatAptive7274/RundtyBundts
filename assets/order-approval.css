@@ -16,6 +16,11 @@ dd{margin:0;overflow-wrap:anywhere}
 form{margin-top:32px;padding-top:24px;border-top:1px solid var(--line)}
 label{display:block;font-weight:600;margin-bottom:8px}
 input{display:block;width:100%;font:inherit;border:1px solid #aaa;border-radius:6px;padding:14px}
+select{display:block;width:100%;font:inherit;border:1px solid #aaa;border-radius:6px;padding:14px;background:#fff;color:inherit}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:16px;margin:0 0 24px;min-width:0}
+.payment-choice{display:flex;gap:12px;align-items:baseline;font-weight:400;margin:12px 0}
+.payment-choice input{display:inline-block;width:auto;flex:none}
+#customer-payment-form>input{margin-bottom:16px}
 button{display:block;width:100%;min-height:52px;background:var(--ink);color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;padding:14px 20px;cursor:pointer}
 button:disabled{opacity:.6;cursor:wait}
 .reject-button{margin-top:12px;background:#fff;color:#a31919;border:1px solid #a31919}
