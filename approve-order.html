@@ -16,7 +16,7 @@
     <p id="page-message" role="status" aria-live="polite">Checking your private link…</p>
 
     <section id="order-review" hidden>
-      <p class="note">This private link replaces sign-in. Anyone with the link can approve this order. Do not forward it.</p>
+      <p class="note">This private link replaces sign-in. Anyone with the link can approve or reject this order. Do not forward it.</p>
       <h2>Customer and event</h2>
       <dl id="customer-event-details"></dl>
       <h2>Cakes and flavors</h2>
@@ -28,6 +28,8 @@
         <input id="quote" name="quote" type="text" inputmode="decimal" maxlength="16" placeholder="250.00" required aria-describedby="quote-note">
         <p id="quote-note" class="muted">Enter the full order amount using up to two decimal places, without commas. Approval records your decision; it does not charge the customer or send a Stripe invoice.</p>
         <button id="confirm-approval" type="submit">Confirm approval</button>
+        <button id="reject-order" class="reject-button" type="button">Reject order</button>
+        <p class="muted">Reject only if the cakes cannot be ready for the customer’s event. No quote is needed to reject.</p>
       </form>
       <p id="link-expiry" class="muted"></p>
     </section>
@@ -35,7 +37,7 @@
     <section id="approval-receipt" hidden aria-labelledby="receipt-heading">
       <h2 id="receipt-heading">Order approved</h2>
       <p id="receipt-details"></p>
-      <p>No payment has been taken. Stripe invoicing will be connected separately.</p>
+      <p id="receipt-note">No payment has been taken. Stripe invoicing will be connected separately.</p>
     </section>
   </main>
 </body>
