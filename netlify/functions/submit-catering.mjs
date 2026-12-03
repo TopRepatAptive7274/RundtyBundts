@@ -52,6 +52,7 @@ function validateOrder(order) {
   if (!validText(order.name, 100) || !validText(order.email, 180) ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.email.trim()) ||
       !validText(order.location, 200) || !validEventDate(order.date)) return false;
+  if (order.phone !== undefined && (typeof order.phone !== 'string' || !/^[+0-9() .-]{7,40}$/.test(order.phone.trim()) || (order.phone.match(/\d/g) || []).length < 7)) return false;
   if (order.notes !== undefined &&
       (typeof order.notes !== 'string' || order.notes.length > 2000)) return false;
 
@@ -174,6 +175,7 @@ export default async function handler(request) {
     submission_id: submissionId,
     customer_name: order.name.trim(),
     customer_email: order.email.trim(),
+    ...(order.phone !== undefined ? { customer_phone: order.phone.trim() } : {}),
     event_date: order.date,
     event_location: order.location.trim(),
     package_id: order.packageId,
