@@ -1,5 +1,5 @@
 import { hashApprovalToken, parseQuoteCents } from '../lib/order-approval.mjs';
-import { CAKE_PRICES_CENTS } from '../lib/order-catalog.mjs';
+import { cakeUnitPriceCents, PACKAGES } from '../lib/order-catalog.mjs';
 import { notifyPaymentReady } from '../lib/payment-notifications.mjs';
 
 function reply(status, body) {
@@ -84,7 +84,7 @@ export default async function handler(request) {
           packageName: result.package_name, cakeSize: result.cake_size,
           quantity: result.quantity, flavors: result.flavors, notes: result.notes,
           expiresAt: result.approval_expires_at,
-          suggestedQuoteCents: CAKE_PRICES_CENTS.catering[String(result.cake_size)] * result.quantity
+          suggestedQuoteCents: cakeUnitPriceCents('catering', result.cake_size, [...PACKAGES].find(([, pkg]) => pkg.category === 'catering' && pkg.name === result.package_name)?.[0]) * result.quantity
         }
       });
     }
