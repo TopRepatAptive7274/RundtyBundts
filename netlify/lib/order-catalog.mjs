@@ -6,7 +6,7 @@ export const CAKE_PRICES_CENTS = {
 export const PACKAGES = new Map([
   ['share-size', { name: 'The Share Size', category: 'smaller', quantities: { '2': 12, '4': 4 } }],
   ['party-pack', { name: 'The Party Pack', category: 'smaller', quantities: { '2': 24, '4': 8 } }],
-  ['smaller-third', { name: 'Package 3', category: 'smaller', quantities: { '2': 48, '4': 16 }, miniFlavorCap: 3 }],
+  ['smaller-third', { name: 'The Colossal Combo', category: 'smaller', quantities: { '2': 48, '4': 16 }, miniFlavorCap: 3 }],
   ['custom-smaller', { name: 'Custom amount', category: 'smaller', custom: true }],
   ['big-bundtch', { name: 'Big Bundtch', category: 'catering', quantities: { '2': 100 } }],
   ['bigger-batch', { name: 'Bigger Batch', category: 'catering', quantities: { '2': 200 } }],
