@@ -22,6 +22,7 @@ function emailText(order, approvalUrl) {
     'Status at submission: Awaiting Approval',
     `Customer: ${order.customer_name}`,
     `Email: ${order.customer_email}`,
+    `Phone: ${order.customer_phone || 'Not provided'}`,
     `Event date: ${order.event_date}`,
     `Location: ${order.event_location}`,
     `Package: ${order.package_name}`,
