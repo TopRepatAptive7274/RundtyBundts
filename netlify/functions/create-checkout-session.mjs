@@ -16,3 +16,4 @@ export default async function handler(request) {
     return json(200, await startPayment(saved, 'smaller_full'));
   } catch (error) { return errorReply(error); }
 }
+
