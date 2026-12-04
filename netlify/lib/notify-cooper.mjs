@@ -17,9 +17,6 @@ function emailText(order, approvalUrl) {
     flavors.set(group.flavor, (flavors.get(group.flavor) || 0) + group.quantity);
   }
   return [
-    `New Runty Bundts catering order #${order.order_number}`,
-    '',
-    'Status at submission: Awaiting Approval',
     `Customer: ${order.customer_name}`,
     `Email: ${order.customer_email}`,
     `Phone: ${order.customer_phone || 'Not provided'}`,
@@ -34,14 +31,12 @@ function emailText(order, approvalUrl) {
     '',
     `Notes: ${order.notes || 'No additional notes.'}`,
     '',
-    'This order is saved in Supabase and needs review.',
     'No date has been reserved and no payment has been taken.',
     'Reply to this email to contact the customer.',
     '',
     'Review and approve this order:',
     approvalUrl,
     '',
-    'This private link expires in 48 hours. Anyone with the link can approve; do not forward it.',
     'Opening the link does not approve the order. Confirm the quote on the review page.'
   ].join('\n');
 }
