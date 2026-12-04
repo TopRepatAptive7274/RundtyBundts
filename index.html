@@ -124,6 +124,18 @@ dialog{border:0;border-radius:24px;background:var(--cream);color:var(--ink);padd
 .package-option{display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;gap:12px;align-items:center;min-height:58px;padding:13px 14px;border:1px solid #cfc5b6;border-radius:7px;background:#fff;cursor:pointer}.package-option+.package-option{margin-top:8px}.package-option input{width:17px;height:17px;margin:0;accent-color:var(--ink)}.package-option:has(input:checked){outline:2px solid var(--ink);outline-offset:1px}.package-option:focus-within{border-color:var(--ink)}.package-option-title{min-width:0}.package-option-title strong{display:block;font-size:14px;font-weight:600;line-height:1.4}.package-option-count{font-size:13px;font-weight:500;white-space:nowrap}.package-name-pending{display:block;font-size:11px;font-weight:400;line-height:1.6;color:var(--muted)}
 .package-option-price{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;font-size:12px;max-width:230px;text-align:right}.package-option-price strong{font-family:Arial,sans-serif;font-size:16px;font-weight:800;color:#101010;white-space:nowrap}.package-option-price.discounted>strong:first-child{color:#d40927}.package-option-price del{font-size:12px;color:var(--muted);white-space:nowrap}.package-option-price .package-discount{color:#101010}
 @media(max-width:850px){.package-option{grid-template-columns:18px minmax(0,1fr) auto}.package-option-price{grid-column:2 / -1;max-width:none}.package-option input{grid-row:1 / span 2}.package-option-price strong{font-size:16px}}
+.package-folder-tabs{display:flex;align-items:flex-end;gap:6px;position:relative;z-index:1}
+.package-folder-tabs [role="tab"]{position:relative;top:1px;border:1px solid var(--line);border-bottom:0;border-radius:13px 13px 0 0;background:#f2eadb;color:var(--muted);padding:19px 23px;min-height:58px;font:inherit;font-size:15px;font-weight:500;cursor:pointer}
+.package-folder-tabs [role="tab"][aria-selected="true"]{background:#fff;color:var(--ink);font-weight:700;border-top:3px solid var(--purple);padding-top:17px;z-index:2}
+.package-folder-tabs [aria-selected="true"]::after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:#fff}
+.package-folder-tabs [role="tab"]:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.order-package-category.package-folder-panel{margin-top:0;border:1px solid var(--line);border-radius:0 12px 12px 12px;padding:23px 18px;background:#fff}
+.package-folder-panel[hidden]{display:none}.package-folder-intro{font-size:13px;color:var(--muted);margin:0 0 21px}
+.package-custom-option{display:flex;align-items:center;justify-content:space-between;gap:16px;position:relative;cursor:pointer;min-height:48px;margin-top:10px;padding:12px 4px 0}
+.package-custom-option .package-option-title strong{font-size:13px;font-weight:400;text-decoration:underline;text-underline-offset:4px}
+.package-custom-option .package-option-count{font-size:13px;color:var(--muted);white-space:normal;text-align:right}
+.package-custom-option:has(input:checked) .package-option-title strong{font-weight:700}.package-custom-option:has(input:checked) .package-option-title strong::before{content:"✓ ";font-size:14px}.package-custom-option:focus-within{outline:2px solid var(--ink);outline-offset:4px;border-radius:3px}
+@media(max-width:650px){.package-folder-tabs [role="tab"]{padding-inline:13px;font-size:13px}.order-package-category.package-folder-panel{padding:18px 12px}.package-custom-option{gap:10px}.package-custom-option .package-option-count{font-size:12px}}
 .package-selection-summary{font-size:13px;line-height:1.6;background:#fff;padding:13px 15px;border-left:3px solid var(--purple);margin:0}
 #booking-dialog{max-width:1100px}#booking-dialog .booking-grid{grid-template-columns:minmax(0,1fr)}
 .event-schedule{border:1px solid #cfc5b6;border-radius:7px;background:#fffaf3}.event-schedule summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:18px;font-size:18px;font-weight:600}.event-schedule summary::-webkit-details-marker{display:none}.event-schedule summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.event-schedule[open] summary>span{transform:rotate(180deg)}.schedule-content{padding:6px 18px 22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}.schedule-fields{display:grid;gap:18px;align-content:start}.schedule-calendar{min-width:0}@media(max-width:650px){.schedule-content{grid-template-columns:minmax(0,1fr);gap:24px;padding-inline:12px}.event-schedule summary{padding:16px 12px}}
@@ -296,12 +308,13 @@ const ORDER_PACKAGES=[
  {id:'big-bundtch',name:'Big Bundtch',category:'catering',quantities:{'2':100}},
  {id:'bigger-batch',name:'Bigger Batch',category:'catering',quantities:{'2':200}},
  {id:'biggest-bundtle',name:'Biggest Bundtle',category:'catering',quantities:{'2':250}},
- {id:'custom-catering',name:'Custom amount',category:'catering',custom:true,sizes:['2','4']}
+ {id:'custom-catering',name:'Custom amount',category:'catering',custom:true,sizes:['2']}
 ];
 const PACKAGE_CATEGORIES={smaller:'Smaller Events',catering:'Catering'};
 const orderFlavorNames=Array.from(document.querySelectorAll('.flavor-card'),card=>card.dataset.flavorName);
 const flavorPreferences=[];
 let selectedOrderPackage='';
+let activePackageCategory='smaller';
 function bundtSizeLabel(size){return size==='2'?'Minis (2 inch)':size==='4'?'Regulars (4 inch)':'';}
 function packageAvailableForSize(pkg,size){return ['2','4'].includes(size)&&(pkg.custom?pkg.sizes.includes(size):Number.isInteger(pkg.quantities[size]));}
 function selectedPackageRecord(size=document.getElementById('order-bundt-size').value){return ORDER_PACKAGES.find(pkg=>pkg.id===selectedOrderPackage&&packageAvailableForSize(pkg,size))||null;}
@@ -328,16 +341,43 @@ function updateOrderPackage(){
  renderFlavorGroups();
 }
 function renderOrderPackages(reset=false){
- if(reset){selectedOrderPackage='';document.getElementById('order-custom-quantity').value='';}
+ if(reset){selectedOrderPackage='';activePackageCategory='smaller';document.getElementById('order-custom-quantity').value='';}
  const size=document.getElementById('order-bundt-size').value,validSize=['2','4'].includes(size);
  const container=document.getElementById('order-package-options');container.replaceChildren();
  document.getElementById('order-package-choices').hidden=!validSize;
  document.getElementById('order-package-legend').textContent=validSize?`2. Choose your ${size==='2'?'minis':'regulars'} order`:'2. Choose your order';
  document.getElementById('order-package-gate').hidden=validSize;
  if(!validSize){selectedOrderPackage='';updateOrderPackage();return;}
- for(const category of ['smaller','catering']){
-  const group=document.createElement('div');group.className='order-package-category';group.dataset.category=category;
-  const heading=document.createElement('h4');heading.textContent=category==='catering'&&size==='2'?'Catering Packages':PACKAGE_CATEGORIES[category];group.append(heading);
+ const categories=['smaller','catering'].filter(category=>ORDER_PACKAGES.some(pkg=>pkg.category===category&&packageAvailableForSize(pkg,size)));
+ const selectedRecord=selectedPackageRecord(size);
+ activePackageCategory=selectedRecord?.category||(categories.includes(activePackageCategory)?activePackageCategory:categories[0]);
+ const useTabs=size==='2';
+ const tabs=document.createElement('div');tabs.className='package-folder-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Mini package categories');
+ if(useTabs)container.append(tabs);
+ function activateCategory(category,focus=false){
+  activePackageCategory=category;
+  for(const tab of tabs.querySelectorAll('[role="tab"]')){
+   const active=tab.dataset.category===category;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;if(active&&focus)tab.focus();
+  }
+  for(const panel of container.querySelectorAll('.package-folder-panel')){
+   const active=panel.dataset.category===category;panel.hidden=!active;
+   for(const radio of panel.querySelectorAll('input[type="radio"]'))radio.disabled=!active;
+  }
+  if(selectedPackageRecord(size)?.category!==category){selectedOrderPackage='';document.getElementById('order-custom-quantity').value='';for(const radio of container.querySelectorAll('input[type="radio"]'))radio.checked=false;updateOrderPackage();}
+ }
+ for(const category of categories){
+  const group=document.createElement('div');group.className=useTabs?'order-package-category package-folder-panel':'order-package-category';group.dataset.category=category;
+  if(useTabs){
+   group.id=`package-panel-${category}`;group.setAttribute('role','tabpanel');group.setAttribute('aria-labelledby',`package-tab-${category}`);
+   const tab=document.createElement('button');tab.type='button';tab.id=`package-tab-${category}`;tab.dataset.category=category;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',group.id);tab.textContent=category==='catering'?'Catering Packages':PACKAGE_CATEGORIES[category];
+   tab.addEventListener('click',()=>activateCategory(category));
+   tab.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault();const index=categories.indexOf(category),next=event.key==='Home'?0:event.key==='End'?categories.length-1:(index+(event.key==='ArrowRight'?1:-1)+categories.length)%categories.length;
+    activateCategory(categories[next],true);
+   });tabs.append(tab);
+   const intro=document.createElement('p');intro.className='package-folder-intro';intro.textContent='Choose a package for your event.';group.append(intro);
+  }else{const heading=document.createElement('h4');heading.textContent=PACKAGE_CATEGORIES[category];group.append(heading);}
   for(const pkg of ORDER_PACKAGES.filter(pkg=>pkg.category===category&&packageAvailableForSize(pkg,size))){
    const label=document.createElement('label');label.className='package-option';
    const radio=document.createElement('input');radio.type='radio';radio.name='package_id';radio.value=pkg.id;radio.required=true;radio.checked=pkg.id===selectedOrderPackage;
@@ -358,10 +398,15 @@ function renderOrderPackages(reset=false){
      price.append(original,saving);
     }
    }else{price.textContent='Priced by quantity';}
-   label.append(radio,title,count,price);group.append(label);
+   if(pkg.custom){
+    label.className='package-custom-option';radio.className='sr-only';
+    count.textContent='Enter your own quantity ↗';label.append(radio,title,count);
+   }else label.append(radio,title,count,price);
+   group.append(label);
   }
   container.append(group);
  }
+ if(useTabs)activateCategory(activePackageCategory);
  updateOrderPackage();
 }
 function planFlavorGroups(quantity,size=document.getElementById('order-bundt-size').value,pkg=selectedPackageRecord(size)){
